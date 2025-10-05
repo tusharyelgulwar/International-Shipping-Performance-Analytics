@@ -1,0 +1,330 @@
+# Power BI DAX Measures for International Shipping Analytics
+
+## Performance Metrics
+
+### Basic Performance Measures
+```dax
+// Average Transit Time
+Avg Transit Time = 
+AVERAGE(Shipments[transit_days])
+
+// Average Customs Delay
+Avg Customs Delay = 
+AVERAGE(Shipments[customs_delay_days])
+
+// Average Weather Delay
+Avg Weather Delay = 
+AVERAGE(Shipments[weather_delay_days])
+
+// Total Shipments Count
+Total Shipments = 
+COUNTROWS(Shipments)
+
+// Delivery Success Rate
+Delivery Success Rate = 
+DIVIDE(
+    COUNTROWS(FILTER(Shipments, Shipments[delivery_status] = "Delivered")),
+    COUNTROWS(Shipments),
+    0
+)
+```
+
+### Advanced Performance Measures
+```dax
+// On-Time Delivery Rate
+On Time Delivery Rate = 
+DIVIDE(
+    COUNTROWS(FILTER(Shipments, Shipments[delay_vs_estimate] <= 0)),
+    COUNTROWS(Shipments),
+    0
+)
+
+// Transit Time Standard Deviation
+Transit Time Std Dev = 
+STDEV.P(Shipments[transit_days])
+
+// Coefficient of Variation
+Coefficient of Variation = 
+DIVIDE([Transit Time Std Dev], [Avg Transit Time])
+
+// Total Delay Days
+Total Delay Days = 
+SUM(Shipments[customs_delay_days]) + SUM(Shipments[weather_delay_days])
+```
+
+### Trend Analysis Measures
+```dax
+// Previous Month Value
+Previous Month Value = 
+CALCULATE(
+    [Total Shipments],
+    DATEADD(Calendar[Date], -1, MONTH)
+)
+
+// Month over Month Growth
+MoM Growth = 
+DIVIDE(
+    [Total Shipments] - [Previous Month Value],
+    [Previous Month Value],
+    0
+)
+
+// Year over Year Growth
+YoY Growth = 
+DIVIDE(
+    [Total Shipments] - CALCULATE([Total Shipments], DATEADD(Calendar[Date], -1, YEAR)),
+    CALCULATE([Total Shipments], DATEADD(Calendar[Date], -1, YEAR)),
+    0
+)
+
+// 7-Day Moving Average
+7 Day Moving Average = 
+AVERAGEX(
+    DATESINPERIOD(Calendar[Date], MAX(Calendar[Date]), -7, DAY),
+    [Avg Transit Time]
+)
+```
+
+### Regional Performance Measures
+```dax
+// Regional Average Transit Time
+Regional Avg Transit Time = 
+CALCULATE(
+    [Avg Transit Time],
+    VALUES(Countries[region])
+)
+
+// Cross-Regional Performance
+Cross Regional Performance = 
+IF(
+    SELECTEDVALUE(Countries[region]) <> SELECTEDVALUE(Countries[origin_region]),
+    [Avg Transit Time],
+    BLANK()
+)
+
+// Regional Rank
+Regional Rank = 
+RANKX(
+    ALL(Countries[region]),
+    [Avg Transit Time],
+    ,
+    DESC
+)
+```
+
+### Route Analysis Measures
+```dax
+// Route Performance Score
+Route Performance Score = 
+DIVIDE(
+    [Avg Transit Time] + [Avg Customs Delay],
+    1,
+    0
+)
+
+// Route Consistency Score
+Route Consistency Score = 
+1 - [Coefficient of Variation]
+
+// Problem Route Flag
+Problem Route Flag = 
+IF(
+    OR(
+        [Avg Customs Delay] > 2,
+        [Coefficient of Variation] > 0.25
+    ),
+    1,
+    0
+)
+
+// Route Volume
+Route Volume = 
+COUNTROWS(Shipments)
+```
+
+### Carrier Performance Measures
+```dax
+// Carrier Performance Score
+Carrier Performance Score = 
+DIVIDE(
+    [Delivery Success Rate] * 0.4 + 
+    (1 - [Coefficient of Variation]) * 0.3 + 
+    (1 - DIVIDE([Avg Transit Time], 20, 1)) * 0.3,
+    1,
+    0
+)
+
+// Carrier Rank
+Carrier Rank = 
+RANKX(
+    ALL(Carriers[carrier_name]),
+    [Carrier Performance Score],
+    ,
+    DESC
+)
+
+// Carrier Market Share
+Carrier Market Share = 
+DIVIDE(
+    [Total Shipments],
+    CALCULATE([Total Shipments], ALL(Carriers)),
+    0
+)
+```
+
+### Alert and Threshold Measures
+```dax
+// High Delay Alert
+High Delay Alert = 
+IF([Avg Customs Delay] > 3, "High Delay", "Normal")
+
+// Variability Alert
+Variability Alert = 
+IF([Coefficient of Variation] > 0.3, "High Variability", "Normal")
+
+// Performance Alert
+Performance Alert = 
+SWITCH(
+    TRUE(),
+    [Avg Customs Delay] > 3, "Critical",
+    [Coefficient of Variation] > 0.25, "Warning",
+    "Good"
+)
+
+// Alert Count
+Alert Count = 
+SUMX(
+    Shipments,
+    IF(
+        OR(
+            Shipments[customs_delay_days] > 3,
+            Shipments[transit_days] > [Avg Transit Time] + 2 * [Transit Time Std Dev]
+        ),
+        1,
+        0
+    )
+)
+```
+
+### Cost and Efficiency Measures
+```dax
+// Efficiency Score
+Efficiency Score = 
+DIVIDE(
+    [Delivery Success Rate] * [On Time Delivery Rate],
+    [Avg Transit Time] / 10,
+    0
+)
+
+// Delay Cost Impact
+Delay Cost Impact = 
+[Total Delay Days] * 10  // Assuming $10 per delay day
+
+// Route Optimization Potential
+Route Optimization Potential = 
+IF(
+    [Avg Customs Delay] > 2,
+    [Avg Customs Delay] - 1,
+    0
+)
+```
+
+### Time Intelligence Measures
+```dax
+// Current Month Performance
+Current Month Performance = 
+CALCULATE(
+    [Avg Transit Time],
+    MONTH(Calendar[Date]) = MONTH(TODAY()),
+    YEAR(Calendar[Date]) = YEAR(TODAY())
+)
+
+// Quarter to Date
+QTD Performance = 
+CALCULATE(
+    [Avg Transit Time],
+    DATESQTD(Calendar[Date])
+)
+
+// Year to Date
+YTD Performance = 
+CALCULATE(
+    [Avg Transit Time],
+    DATESYTD(Calendar[Date])
+)
+
+// Same Period Last Year
+SPLY Performance = 
+CALCULATE(
+    [Avg Transit Time],
+    SAMEPERIODLASTYEAR(Calendar[Date])
+)
+```
+
+### Conditional Formatting Measures
+```dax
+// Color Coding for Performance
+Performance Color = 
+SWITCH(
+    TRUE(),
+    [Avg Transit Time] <= 5, "#00B050",  // Green
+    [Avg Transit Time] <= 10, "#FFC000", // Yellow
+    "#FF0000"  // Red
+)
+
+// Trend Direction
+Trend Direction = 
+SWITCH(
+    TRUE(),
+    [MoM Growth] > 0.05, "↗",  // Improving
+    [MoM Growth] < -0.05, "↘", // Declining
+    "→"  // Stable
+)
+```
+
+## Key Performance Indicators (KPIs)
+
+### Executive KPIs
+```dax
+// Overall Performance KPI
+Overall Performance KPI = 
+DIVIDE(
+    [Delivery Success Rate] + [On Time Delivery Rate] + (100 - [Avg Transit Time] * 5),
+    3,
+    0
+)
+
+// Operational Efficiency KPI
+Operational Efficiency KPI = 
+DIVIDE(
+    [Total Shipments] * [Delivery Success Rate],
+    [Total Delay Days] + 1,
+    0
+)
+
+// Customer Satisfaction KPI
+Customer Satisfaction KPI = 
+[On Time Delivery Rate] * 0.7 + [Delivery Success Rate] * 0.3
+```
+
+### Operational KPIs
+```dax
+// Route Utilization KPI
+Route Utilization KPI = 
+DIVIDE(
+    COUNTROWS(Shipments),
+    DISTINCTCOUNT(Shipments[route_id]),
+    0
+)
+
+// Carrier Reliability KPI
+Carrier Reliability KPI = 
+AVERAGEX(
+    VALUES(Carriers[carrier_id]),
+    [Delivery Success Rate]
+)
+
+// Customs Efficiency KPI
+Customs Efficiency KPI = 
+100 - [Avg Customs Delay] * 10
+```
